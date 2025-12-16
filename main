@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Website Tycoon Game</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin-top: 50px;
+      user-select: none;
+    }
+    .title {
+      color: #2c3e50;
+    }
+    button {
+      font-size: 18px;
+      padding: 10px 20px;
+      cursor: pointer;
+      margin: 10px;
+      user-select: none;
+    }
+    p {
+      font-size: 24px;
+      margin: 10px 0;
+    }
+    #shopBtn, #hrBtn {
+      display: none;
+    }
+    /* Shop and HR Modal */
+    #shopModal, #hrModal, #quizModal, #lineModal, #stockModal {
+      display: none;
+      position: fixed;
+      z-index: 20;
+      left: 0; top: 0;
+      width: 100%; height: 100%;
+      overflow: auto;
+      background-color: rgba(0,0,0,0.5);
+    }
+    #shopContent, #hrContent, #quizContent, #lineContent, #stockContent {
+      background: white;
+      margin: 8% auto;
+      padding: 20px;
+      max-width: 500px;
+      border-radius: 8px;
+      text-align: center;
+      position: relative;
+    }
+    #closeShop, #closeHR, #closeQuiz, #closeLine, #closeStock {
+      position: absolute;
+      top: 10px; right: 10px;
+      background: transparent;
+      border: none;
+      font-size: 26px;
+      cursor: pointer;
+    }
+    /* Upgrade/Worker buttons */
+    .upgrade, .worker {
+      display: inline-block;
+      width: 140px;
+      padding: 15px 5px;
+      margin: 10px;
+      border: 2px solid #555;
+      border-radius: 8px;
+      background-color: #eee;
+      color: black;
+      filter: grayscale(100%);
+      transition: all 0.3s ease;
+      cursor: default;
+      user-select: none;
+      font-weight: bold;
+      line-height: 1.2em;
+    }
+    .upgrade.enabled, .worker.enabled {
+      filter: none;
+      background-color: #4CAF50;
+      border-color: #388E3C;
+      color: white;
+      cursor: pointer;
+      user-select: auto;
+    }
+    .upgrade.enabled:hover, .worker.enabled:hover {
+      background-color: #45a049;
+      border-color: #2e7d32;
+      box-shadow: 0 0 8px #4CAF50;
+    }
+    .cost {
+      font-size: 12px;
+      display: block;
+      margin-top: 6px;
+      font-weight: normal;
+      color: inherit;
+      opacity: 0.8;
+    }
+    #dpsDisplay {
+      font-size: 20px;
+      margin-bottom: 10px;
+      color: #333;
+    }
+    /* XP bar */
+    #xpBarContainer {
+      width: 300px;
+      height: 24px;
+      background: #ddd;
+      margin: 10px auto 30px auto;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    #xpBarFill {
+      height: 100%;
+      background: linear-gradient(90deg, #4CAF50, #81C784);
+      width: 0%;
+      transition: width 0.3s ease-out;
+    }
+    /* Line tracing canvas */
+    #lineCanvas {
+      touch-action: none;
+      background: #f2f2f2;
+      border: 1px solid #ccc;
+      margin-top: 10px;
+      cursor: crosshair;
+    }
+    /* Stock market animation */
+    #stockFakeData {
+      font-family: monospace;
+      font-size: 18px;
+      height: 200px;
+      overflow-y: auto;
+      border: 1px solid #ccc;
+      padding: 10px;
+      text-align: left;
+      background: black;
+      color: lime;
+      font-weight: bold;
+      user-select: text;
+    }
+  </style>
+</head>
+<body>
+  <h1 class="title">Website Tycoon Game</h1>
+  <p>Money: $<span id="money">0</span></p>
+  <p id="dpsDisplay">DPS: $0</p>
+  <div id="xpBarContainer" title="Experience Progress">
+    <div id="xpBarFill"></div>
+  </div>
+  <button id="makeWebsiteBtn">Write Line of Code</button>
+  <button id="shopBtn">Shop</button>
+  <button id="hrBtn">HR</button>
+
+  <!-- Shop Modal -->
+  <div id="shopModal">
+    <div id="shopContent">
+      <button id="closeShop" title="Close">&times;</button>
+      <h2>Shop Upgrades</h2>
+      <div id="shopUpgrades"></div>
+    </div>
+  </div>
+
+  <!-- HR Modal -->
+  <div id="hrModal">
+    <div id="hrContent">
+      <button id="closeHR" title="Close">&times;</button>
+      <h2>HR Department - Hire Workers</h2>
+      <div id="hrWorkers"></div>
+    </div>
+  </div>
+
+  <!-- Quiz Modal -->
+  <div id="quizModal">
+    <div id="quizContent">
+      <button id="closeQuiz" title="Close">&times;</button>
+      <h2>Quiz Time!</h2>
+      <p id="quizQuestion"></p>
+      <div>
+        <button id="quizAnswer1"></button>
+        <button id="quizAnswer2"></button>
+        <button id="quizAnswer3"></button>
+        <button id="quizAnswer4"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Line tracing modal -->
+  <div id="lineModal">
+    <div id="lineContent">
+      <button id="closeLine" title="Close">&times;</button>
+      <h2>"Steady Hand" Challenge</h2>
+      <p>Trace the red line as accurately as you can to earn money!</p>
+      <canvas id="lineCanvas" width="400" height="150"></canvas>
+      <p id="lineResult"></p>
+    </div>
+  </div>
+
+  <!-- Fake Stock Market Modal -->
+  <div id="stockModal">
+    <div id="stockContent">
+      <button id="closeStock" title="Close">&times;</button>
+      <h2>Hyperaccelerated Stock Market</h2>
+      <div id="stockFakeData"></div>
+    </div>
+  </div>
+
+<script>
+  let money = 0;
+  let moneyPerClick = 1;
+  let dollarsPerSecond = 0;
+  let hrUnlocked = false;
+  let xp = 0;
+  let xpForNextLevel = 1000;
+  let level = 1;
+  let steadyHandActive = false;
+  let steadyHandUpgradeBought = false;
+
+  const moneyElem = document.getElementById('money');
+  const dpsElem = document.getElementById('dpsDisplay');
+  const xpBarFill = document.getElementById('xpBarFill');
+  const makeBtn = document.getElementById('makeWebsiteBtn');
+  const shopBtn = document.getElementById('shopBtn');
+  const hrBtn = document.getElementById('hrBtn');
+  const shopModal = document.getElementById('shopModal');
+  const hrModal = document.getElementById('hrModal');
+  const quizModal = document.getElementById('quizModal');
+  const lineModal = document.getElementById('lineModal');
+  const stockModal = document.getElementById('stockModal');
+  const closeShopBtn = document.getElementById('closeShop');
+  const closeHRBtn = document.getElementById('closeHR');
+  const closeQuizBtn = document.getElementById('closeQuiz');
+  const closeLineBtn = document.getElementById('closeLine');
+  const closeStockBtn = document.getElementById('closeStock');
+  const shopUpgradesDiv = document.getElementById('shopUpgrades');
+  const hrWorkersDiv = document.getElementById('hrWorkers');
+  const quizQuestionElem = document.getElementById('quizQuestion');
+  const quizAnswers = [
+    document.getElementById('quizAnswer1'),
+    document.getElementById('quizAnswer2'),
+    document.getElementById('quizAnswer3'),
+    document.getElementById('quizAnswer4'),
+  ];
+  const lineCanvas = document.getElementById('lineCanvas');
+  const lineResult = document.getElementById('lineResult');
+  const stockFakeDataDiv = document.getElementById('stockFakeData');
+  const ctx = lineCanvas.getContext('2d');
+
+  const REDIRECT_GOAL = 1e12; // 1 trillion
+
+  // Upgrade and worker definitions
+  // Upgrades include click upgrades, unlock HR, quiz, steady hand and stock market
+  const baseUpgradesPool = [
+    {
+      id: 'fastFingers',
+      name: 'Fast Fingers',
+      baseCost: 10,
+      increment: 2,
+      max: 10,
+      type: 'upgrade',
+      desc: 'Increase $ per click'
+    },
+    {
+      id: 'codeOptimizer',
+      name: 'Code Optimizer',
+      baseCost: 50,
+      increment: 5,
+      max: 5,
+      type: 'upgrade',
+      desc: 'Boosts $ per click'
+    },
+    {
+      id: 'debugger',
+      name: 'Debugger',
+      baseCost: 120,
+      increment: 10,
+      max: 3,
+      type: 'upgrade',
+      desc: 'Super click power'
+    },
+    {
+      id: 'openHR',
+      name: 'Open HR Department',
+      baseCost: 75,
+      increment: 0,
+      max: 1,
+      type: 'upgrade',
+      desc: 'Unlock HR button to hire workers'
+    },
+    {
+      id: 'quizMaster',
+      name: 'Quiz Master',
+      baseCost: 150,
+      increment: 0,
+      max: 1,
+      type: 'upgrade',
+      desc: 'Spawns quiz questions every minute to earn extra money'
+    },
+    {
+      id: 'stockMarket',
+      name: 'Fake Hyper Stock Market',
+      baseCost: 200,
+      increment: 0,
+      max: 1,
+      type: 'upgrade',
+      desc: 'Access a bizarre hyperaccelerated stock market show'
+    },
+    {
+      id: 'steadyHand',
+      name: 'Steady Hand',
+      baseCost: 400,
+      increment: 0,
+      max: 1,
+      type: 'upgrade',
+      desc: 'Trace a line challenge to earn money based on accuracy'
+    },
+    {
+      id: 'moneyMaker',
+      name: 'Money Maker',
+      baseCost: 1e6,
+      increment: 1000000,
+      max: 5,
+      type: 'upgrade',
+      desc: 'Boost click income to up to $100 million'
+    }
+  ];
+
+  // Workers: Grunt, Dev, Senior Dev, AI Writer
+  // AI Writer: 5000 DPS, unlocked only after buying openHR
+  const baseWorkersPool = [
+    {
+      id: 'grunt',
+      name: 'Grunt',
+      baseCost: 10,
+      dps: 1,
+      max: 20,
+      desc: 'Codes for you at $1/sec'
+    },
+    {
+      id: 'dev',
+      name: 'Developer',
+      baseCost: 75,
+      dps: 8,
+      max: 10,
+      desc: 'Better coder earns $8/sec'
+    },
+    {
+      id: 'seniorDev',
+      name: 'Senior Dev',
+      baseCost: 400,
+      dps: 40,
+      max: 5,
+      desc: 'Elite coder $40/sec'
+    },
+    {
+      id: 'aiWriter',
+      name: 'AI Writer',
+      baseCost: 5000,
+      dps: 5000,
+      max: 3,
+      desc: 'AI writing content at $5,000 per second'
+    },
+    {
+      id: 'megaCoder',
+      name: 'Mega Coder',
+      baseCost: 1.5e8,
+      dps: 5e8,
+      max: 3,
+      desc: 'Super coder bringing you $500 million/second'
+    }
+  ];
+
+  let activeUpgrades = [];
+  let activeWorkers = [];
+
+  class ItemInstance {
+    constructor(data) {
+      this.id = data.id;
+      this.name = data.name;
+      this.bought = 0;
+      this.baseCost = data.baseCost;
+      this.cost = data.baseCost;
+      this.increment = data.increment || 0;
+      this.max = data.max;
+      this.dps = data.dps || 0;
+      this.type = data.type || 'worker';
+      this.desc = data.desc;
+    }
+    increaseCost() {
+      this.cost = Math.floor(this.cost * 1.5);
+    }
+  }
+
+  // Pick 3 upgrades excluding "Open HR Department" + openHR + rest upgrades
+  function resetGameItems() {
+    let upgradesExcludingHR = baseUpgradesPool.filter(u => u.id !== 'openHR');
+    // We'll also add quizMaster, stockMarket, steadyHand and moneyMaker to the shop upgrades if bought once removed
+    activeUpgrades = pickRandomItems(upgradesExcludingHR.filter(u => !['quizMaster','stockMarket','steadyHand','moneyMaker'].includes(u.id)), 2).map(data => new ItemInstance(data));
+    activeUpgrades.push(new ItemInstance(baseUpgradesPool.find(u => u.id === 'openHR')));
+    // Add special upgrades that appear only if bought
+    activeWorkers = pickRandomItems(baseWorkersPool.filter(w => !['aiWriter','megaCoder'].includes(w.id)), 2).map(data => new ItemInstance(data));
+  }
+
+  function pickRandomItems(pool, count) {
+    const picked = [];
+    const poolCopy = pool.slice();
+    while(picked.length < count && poolCopy.length) {
+      const i = Math.floor(Math.random()*poolCopy.length);
+      picked.push(poolCopy.splice(i,1)[0]);
+    }
+    return picked;
+  }
+
+  // REMOVE upgrades once bought (except max>1)
+  function removeUpgrade(id) {
+    const idx = activeUpgrades.findIndex(u => u.id === id);
+    if (idx !== -1) activeUpgrades.splice(idx,1);
+  }
+
+  function updateMoneyDisplay() {
+    moneyElem.textContent = money.toLocaleString(undefined, {maximumFractionDigits:0});
+    dpsElem.textContent = `DPS: $${dollarsPerSecond.toFixed(1)}`;
+    const fillPercent = Math.min(100, (xp / xpForNextLevel) * 100);
+    xpBarFill.style.width = fillPercent + '%';
+  }
+
+  function gainXP(amount) {
+    xp += amount;
+    while(xp >= xpForNextLevel) {
+      xp -= xpForNextLevel;
+      level++;
+      xpForNextLevel *= 1.5;
+      // Reward per level could be added
+    }
+  }
+
+// UPDATED updateShop with fixes:
+  function updateShop() {
+    shopUpgradesDiv.innerHTML = '';
+    for (let i = 0; i < activeUpgrades.length; i++) {
+      let item = activeUpgrades[i];
+      // Show upgrade only if not maxed out
+      if (item.bought < item.max) {
+        const canBuy = money >= item.cost && item.bought < item.max;
+        const btn = document.createElement('button');
+        btn.className = 'upgrade' + (canBuy ? ' enabled' : '');
+        btn.title = `${item.name}\nCost: $${item.cost}\nPurchased: ${item.bought} / ${item.max}\n${item.desc}`;
+        btn.innerHTML = `${item.name}<span class="cost">$${item.cost.toLocaleString()}</span>`;
+        if (canBuy) {
+          btn.onclick = () => {
+            // Check enough money before buying (prevents negatives)
+            if (money >= item.cost && item.bought < item.max) {
+              money -= item.cost;
+              if(item.id === 'openHR') {
+                hrUnlocked = true;
+                hrBtn.style.display = 'inline-block';
+              }
+              if(item.id === 'quizMaster') {
+                if (!quizInterval) startQuizInterval();
+              }
+              if(item.id === 'stockMarket') {
+                openStockMarket();
+              }
+              if(item.id === 'steadyHand') {
+                steadyHandUpgradeBought = true;
+                alert('"Steady Hand" upgrade acquired! Click it in shop to start challenge.');
+              }
+              if(item.id === 'moneyMaker') {
+                moneyPerClick += item.increment;
+              } else {
+                moneyPerClick += item.increment;
+              }
+              item.bought++;
+              if(item.max > 1) {
+                item.increaseCost();
+              } else {
+                removeUpgrade(item.id); // remove single-purchase upgrades after buying
+              }
+              updateShop();          // Refresh shop after purchase/removal
+              updateMoneyDisplay();
+            }
+          };
+          // Special steadyHand interaction: if bought, show "Start Steady Hand"
+          if(item.id === 'steadyHand' && item.bought > 0) {
+            btn.textContent = "Start Steady Hand";
+            btn.onclick = startSteadyHandChallenge;
+            btn.classList.add('enabled');
+          }
+        }
+        shopUpgradesDiv.appendChild(btn);
+      }
+    }
+  }
+
+  function updateHR() {
+    if (!hrUnlocked) return;
+    hrWorkersDiv.innerHTML = '';
+    for(let i=0; i<activeWorkers.length; i++) {
+      let worker = activeWorkers[i];
+      // Show AI Writer and MegaCoder only after buying openHR
+      if (worker.id === 'aiWriter' && !hasBought('openHR')) continue; // only show if openHR bought
+      if (worker.id === 'megaCoder' && !hasBought('openHR')) continue;
+      if (money >= worker.cost / 4 || worker.bought > 0) {
+        const canBuy = money >= worker.cost && worker.bought < worker.max;
+        const btn = document.createElement('button');
+        btn.className = 'worker' + (canBuy ? ' enabled' : '');
+        btn.title = `${worker.name}\nCost: $${worker.cost}\nHired: ${worker.bought} / ${worker.max}\n${worker.desc}`;
+        btn.innerHTML = `${worker.name}<span class="cost">$${worker.cost.toLocaleString()}</span>`;
+        if (canBuy) {
+          btn.onclick = () => {
+            if (money >= worker.cost && worker.bought < worker.max) {
+              money -= worker.cost;
+              worker.bought++;
+              dollarsPerSecond += worker.dps;
+              worker.increaseCost();
+              // Remove megaCoder and aiWriter workers if bought max to force refresh
+              if(worker.id === 'megaCoder' || worker.id === 'aiWriter') {
+                updateHR();
+              }
+              updateMoneyDisplay();
+            }
+          };
+        }
+        hrWorkersDiv.appendChild(btn);
+      }
+    }
+  }
+
+  // Helper: check if upgrade bought
+  function hasBought(id) {
+    let u = activeUpgrades.find(u => u.id === id);
+    return u ? u.bought > 0 : false;
+  }
+
+  // -- Quiz logic --
+  const quizQuestions = [
+    {q:"What HTML tag is used to link a CSS file?", answers:["<link>","<css>","<style>","<script>"], correct:0},
+    {q:"Which language runs in a web browser?", answers:["Python","Java","JavaScript","C#"], correct:2},
+    {q:"Inside which HTML element do we put the JavaScript?", answers:["<javascript>","<js>","<script>","<code>"], correct:2},
+    {q:"What symbol is used for comments in JavaScript?", answers:["//","--","/*...*/","<!-- -->"], correct:0},
+    {q:"Which company developed JavaScript?", answers:["Microsoft","Netscape","Google","Apple"], correct:1}
+  ];
+  let quizInterval = null;
+
+  function startQuizInterval(){
+    if(quizInterval) return;
+    quizInterval = setInterval(spawnQuizQuestion, 60000);
+  }
+
+  function spawnQuizQuestion(){
+    if (quizModal.style.display === 'block') return; // only one at a time
+    const quiz = quizQuestions[Math.floor(Math.random()*quizQuestions.length)];
+    quizQuestionElem.textContent = quiz.q;
+    quizAnswers.forEach((btn,i) => {
+      btn.textContent = quiz.answers[i];
+      btn.onclick = () => {
+        quizModal.style.display = 'none';
+        if(i === quiz.correct) {
+          money += 1000;
+          gainXP(10);
+          alert("Correct! You earned $1,000!");
+        } else {
+          money = Math.max(0, money - 500);
+          alert("Wrong! You lost $500.");
+        }
+        updateMoneyDisplay();
+      };
+    });
+    quizModal.style.display = 'block';
+  }
+
+  // Steady Hand Challenge logic
+  let steadyHandPath = [];
+  let drawing = false;
+  let steadyHandTarget = [];
+  let steadyHandSamples = [];
+
+  function drawSteadyHandTarget() {
+    ctx.clearRect(0, 0, lineCanvas.width, lineCanvas.height);
+    ctx.strokeStyle = 'red';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(10, lineCanvas.height - 20);
+    ctx.bezierCurveTo(100, 10, 300, 280, lineCanvas.width - 10, 20);
+    ctx.stroke();
+    steadyHandTarget = [];
+    // Sample points along the bezier curve approx:
+    for(let t=0; t<=1; t+=0.01){
+      let x = cubicBezier(t, 10, 100, 300, lineCanvas.width - 10);
+      let y = cubicBezier(t, lineCanvas.height - 20, 10, 280, 20);
+      steadyHandTarget.push({x, y});
+    }
+  }
+
+  // cubic Bezier helper
+  function cubicBezier(t, p0, p1, p2, p3) {
+    const c = 3*(p1 - p0);
+    const b = 3*(p2 - p1) - c;
+    const a = p3 - p0 - c - b;
+    return a*t*t*t + b*t*t + c*t + p0;
+  }
+
+  function startSteadyHandChallenge() {
+    if(steadyHandActive) return;
+    steadyHandActive = true;
+    shopModal.style.display = 'none';
+    lineResult.textContent = '';
+    lineModal.style.display = 'block';
+    drawSteadyHandTarget();
+    steadyHandSamples = [];
+
+    lineCanvas.style.cursor = 'crosshair';
+
+    lineCanvas.onpointerdown = (e) => {
+      e.preventDefault();
+      drawing = true;
+      steadyHandSamples = [];
+      let pos = getRelativePos(e);
+      steadyHandSamples.push(pos);
+      ctx.beginPath();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'blue';
+      ctx.moveTo(pos.x, pos.y);
+    };
+    lineCanvas.onpointermove = (e) => {
+      if(!drawing) return;
+      let pos = getRelativePos(e);
+      steadyHandSamples.push(pos);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+    };
+    lineCanvas.onpointerup = endDraw;
+    lineCanvas.onpointercancel = endDraw;
+  }
+
+  function getRelativePos(e){
+    const rect = lineCanvas.getBoundingClientRect();
+    return {x: e.clientX - rect.left, y: e.clientY - rect.top};
+  }
+
+  function endDraw(){
+    if(!drawing) return;
+    drawing = false;
+    lineCanvas.onpointerdown = null;
+    lineCanvas.onpointermove = null;
+    lineCanvas.onpointerup = null;
+    lineCanvas.onpointercancel = null;
+    lineCanvas.style.cursor = 'default';
+    const score = calculateSteadyHandScore();
+    let earned = Math.floor(score * 5000); // max 5000$ for perfect tracing
+    money += earned;
+    gainXP(earned/100);
+    lineResult.textContent = `Accuracy score: ${(score*100).toFixed(2)}% - You earned $${earned.toLocaleString()}!`;
+    steadyHandActive = false;
+    updateMoneyDisplay();
+  }
+
+  function calculateSteadyHandScore(){
+    if(steadyHandSamples.length === 0) return 0;
+    let sumDistances = 0;
+    for(let i=0; i<steadyHandSamples.length; i++){
+      let sample = steadyHandSamples[i];
+      // Find closest point in target path for this sample
+      let bestDist = Infinity;
+      for(let t=0; t<steadyHandTarget.length; t++){
+        let d = dist(sample, steadyHandTarget[t]);
+        if(d < bestDist) bestDist = d;
+      }
+      sumDistances += bestDist;
+    }
+    const avgDist = sumDistances / steadyHandSamples.length;
+    // Normalize score by max tolerable distance (approx 45 pixels)
+    const normalized = Math.max(0, 1 - avgDist/45);
+    return normalized;
+  }
+
+  function dist(p1, p2){
+    return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+  }
+
+  // Stock Market animation
+  let stockInterval;
+  function openStockMarket(){
+    if(stockModal.style.display === 'block') return;
+    stockModal.style.display = 'block';
+    stockFakeDataDiv.innerHTML = '';
+    let stocks = ['APL','GOO','AMZ','TSL','MSF','XYX','ZTX','INV','CRY','BTC'];
+    let values = stocks.map(() => 100 + Math.random()*1000);
+    stockInterval = setInterval(() => {
+      for(let i=0; i<stocks.length; i++){
+        // Random walk crazy acceleration
+        values[i] += (Math.random()-0.5)*values[i]*0.3;
+        values[i] = Math.max(values[i],0);
+        if (values[i] > 2000) values[i] = 100 + Math.random()*1000;
+      }
+      let output = 'Stock   Price\n----------------------------<br>';
+      for(let i=0; i<stocks.length; i++){
+        output += `${stocks[i].padEnd(6)} $${values[i].toFixed(2)}<br>`;
+      }
+      stockFakeDataDiv.innerHTML = output;
+      stockFakeDataDiv.scrollTop = stockFakeDataDiv.scrollHeight;
+    }, 500);
+  }
+
+  closeStockBtn.onclick = () => {
+    stockModal.style.display = 'none';
+    clearInterval(stockInterval);
+  };
+
+  // Tick function adds DPS and XP gains and shows buttons
+  function tick() {
+    money += dollarsPerSecond;
+    gainXP(dollarsPerSecond / 5);
+    updateMoneyDisplay();
+    if (money >= 5) shopBtn.style.display = 'inline-block';
+    if (hrUnlocked) hrBtn.style.display = 'inline-block';
+    if (money >= REDIRECT_GOAL) {
+      alert("Congratulations! Redirecting to VIP Challenge...");
+      window.location.href = "https://sites.google.com/kaneland.org/kanelandapplicationlauncher/other/vip-challenge/vip-spin";
+    }
+  }
+
+  setInterval(tick, 1000); // call tick every 1 second
+
+
+  resetGameItems();
+  updateMoneyDisplay();
+
+  makeBtn.addEventListener('click', () => {
+    if(steadyHandActive) return; // can't click during steady hand challenge
+    money += moneyPerClick;
+    gainXP(moneyPerClick/2);
+    updateMoneyDisplay();
+    if (money >= 5) shopBtn.style.display = 'inline-block';
+    if (hrUnlocked) hrBtn.style.display = 'inline-block';
+    if (money >= REDIRECT_GOAL) {
+      alert("Congratulations! Redirecting to VIP Challenge...");
+      window.location.href = "https://sites.google.com/kaneland.org/kanelandapplicationlauncher/other/vip-challenge/vip-spin";
+    }
+  });
+
+  shopBtn.addEventListener('click', () => {
+    updateShop();
+    shopModal.style.display = 'block';
+  });
+
+  hrBtn.addEventListener('click', () => {
+    updateHR();
+    hrModal.style.display = 'block';
+  });
+
+  closeShopBtn.addEventListener('click', () => shopModal.style.display = 'none');
+  closeHRBtn.addEventListener('click', () => hrModal.style.display = 'none');
+  closeQuizBtn.addEventListener('click', () => quizModal.style.display = 'none');
+  closeLineBtn.addEventListener('click', () => lineModal.style.display = 'none');
+
+  window.addEventListener('click', e => {
+    if(e.target === shopModal) shopModal.style.display = 'none';
+    if(e.target === hrModal) hrModal.style.display = 'none';
+    if(e.target === quizModal) quizModal.style.display = 'none';
+    if(e.target === lineModal) lineModal.style.display = 'none';
+    if(e.target === stockModal) {
+      stockModal.style.display = 'none';
+      clearInterval(stockInterval);
+    }
+  });
+
+</script>
+</body>
+</html>
